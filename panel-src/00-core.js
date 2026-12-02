@@ -136,7 +136,7 @@
         '跟随目标程序', '目标程序', '陪显示时机', '嵌入位置', '关闭联动', '最小化联动', '融入目标配色', '重新贴边'
       ]],
       ['#view-settings #resetAllBtn', ['恢复默认设置']],
-      ['#view-source .hint', ['请遵守目标网站条款与版权规定。本软件不内置任何书源，仅在您主动点击时抓取。']]
+      ['#sourceDrawer .hint', ['请遵守目标网站条款与版权规定。本软件不内置任何书源，仅在您主动点击时抓取。']]
     ],
     en: [
       ['#view-toolbar .row .lab', ['Text opacity', 'Window opacity', 'Border+shadow', 'Line height', 'Page margin', 'Auto-scroll (single line)']],
@@ -157,7 +157,7 @@
         'Follow target app', 'Target app', 'Show while', 'Embed area', 'Close link', 'Minimize link', 'Match target color', 'Re-dock'
       ]],
       ['#view-settings #resetAllBtn', ['Reset all settings']],
-      ['#view-source .hint', ['Follow the target site terms and copyright rules. This app ships no built-in source and only fetches when you click.']]
+      ['#sourceDrawer .hint', ['Follow the target site terms and copyright rules. This app ships no built-in source and only fetches when you click.']]
     ]
   };
   let panelLang = 'zh';
@@ -185,10 +185,10 @@
       nodes.forEach((el, i) => { if(texts[i] !== undefined) el.textContent = texts[i]; });
     });
     const ph = panelLang === 'en'
-      ? { sourceSearchInput:'Title or author', sourceBookUrl:'Paste the index/detail page URL', srcName:'Source name', libQuery:'Title / author',
+      ? { fullTextInput:'Keywords (search as you type)', sourceSearchInput:'Title or author', sourceBookUrl:'Paste the index/detail page URL', srcName:'Source name', libQuery:'Title / author',
           srcEncoding:'utf-8 / gb18030 / big5 (free text)', srcSearchBookUrlAttr:'href (free text, e.g. data-src)',
           bmFilter:'Filter by title (as you type)' }    // 📑 V4.3.29 书签列表过滤框
-      : { sourceSearchInput:'输入书名/作者', sourceBookUrl:'粘贴目录/详情页 URL', srcName:'书源名称', libQuery:'书名 / 作者',
+      : { fullTextInput:'输入关键词，输入即搜', sourceSearchInput:'输入书名/作者', sourceBookUrl:'粘贴目录/详情页 URL', srcName:'书源名称', libQuery:'书名 / 作者',
           srcEncoding:'utf-8 / gb18030 / big5（可手输）', srcSearchBookUrlAttr:'href（可手输，如 data-src）',
           bmFilter:'过滤标题（输入即筛）' };    // 📑 V4.3.29 书签列表过滤框
     Object.keys(ph).forEach(id => { const el = $(id); if(el) el.placeholder = ph[id]; });

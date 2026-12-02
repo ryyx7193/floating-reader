@@ -224,35 +224,35 @@
       <div class="body" id="tocList"><div class="empty" data-i18n="暂无目录">暂无目录</div></div>
     </div>
 
-    <div id="view-search" class="view">
-      <div class="head"><span class="head-main"><svg class="ico" data-ico="search" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span class="title" data-i18n="全文搜索">全文搜索</span></span><button class="x" data-close="1" title="关闭" data-i18n-title="关闭"><svg class="ico" data-ico="close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-      <div class="body">
-        <!-- V4.3.33：这个 ✕ 原来写的是 data-a="close"，但通用关闭绑定只认 [data-close]，
-             搜索视图的 initSearch 也没给它绑事件 —— 点了完全没反应。
-             改成 [data-close] 与其它面板的关闭按钮统一。 -->
-<div class="vtab-bar"><button class="vtab" data-vtab="shelf" data-i18n="我的书架">我的书架</button><button class="vtab" data-vtab="search" data-i18n="搜索">搜索</button><button class="vtab" data-vtab="source" data-i18n="书源">书源</button></div>
-        <div class="searchbox"><input type="text" id="searchInput" placeholder="输入关键词，回车/输入即搜" data-i18n-ph="输入关键词，回车/输入即搜"><button data-close="1" title="关闭" data-i18n-title="关闭"><svg class="ico" data-ico="close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-        <div class="hint" id="searchHint" data-i18n="输入内容后自动搜索">输入内容后自动搜索</div>
-        <!-- 🆕 V4.3.23 书库：书源搜索时遇到的小说站自动入库，可直接从站点搜书（用户需求）
-             判定由主进程真请求站点后给出，卡片上写明「凭什么这么判」的依据链。 -->
-        <div class="section" id="libSection">
-          <!-- V4.3.33：标题文字单独包一个 span。原先 h3 直接带文字+子元素，
-               而 applyPanelLang 用 el.textContent 整体赋值 —— 它会把 #libCount
-               这个子元素一并从 DOM 里删掉，导致书库计数再也显示不出来。 -->
-          <h3><span id="libTitle" data-i18n="书库">书库</span> <span id="libCount"></span></h3>
-          <div class="hint" data-i18n="书源搜索过的站会自动存进来。填书名后点某站的「搜本站」，就用那座站再搜一次。">书源搜索过的站会自动存进来。填书名后点某站的「搜本站」，就用那座站再搜一次。</div>
-          <!-- 🆕 V4.3.24：不用先建书源规则，也能把站点存进书库（用户要求「搜索里直接保存网站」） -->
-          <div class="lib-add"><input type="text" id="libAddInput" placeholder="站点域名或主页 URL" data-i18n-ph="站点域名或主页 URL"><button id="libAddBtn" data-i18n="＋ 加入书库">＋ 加入书库</button></div>
-          <div id="libList"><div class="empty" data-i18n="还没有站点。用「书源」搜一次书，站点会自动入库。">还没有站点。用「书源」搜一次书，站点会自动入库。</div></div>
-          <div class="area-log" id="libLog"></div>
-        </div>
-        <div class="res" id="searchResults"></div>
+    <!-- 🛥 V4.6.0：书架/搜索/书源三合一 —— 三个平级 tab 取消，只留一个书架视图。
+         顶部统一搜索框：输入过滤书架，回车「搜全部书源」；结果追加在书架下方；
+         书源配置与全文搜索/书库收进右侧抽屉 #sourceDrawer（点标题栏「书源」展开）。 -->
+    <div id="view-shelf" class="view">
+      <div class="head"><span class="head-main"><svg class="ico" data-ico="book" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5h6.2A2.8 2.8 0 0 1 13 7.3v12a2.2 2.2 0 0 0-2.2-2.2H4z"/><path d="M20 4.5h-6.2A2.8 2.8 0 0 0 11 7.3v12a2.2 2.2 0 0 1 2.2-2.2H20z"/></svg><span class="title" data-i18n="书架">书架</span></span><input type="text" id="searchInput" class="head-search" placeholder="输入过滤书架，回车搜书源" data-i18n-ph="输入过滤书架，回车搜书源" title="输入过滤书架；回车搜全部书源" data-i18n-title="输入过滤书架；回车搜全部书源" autocomplete="off"><button id="sourceDrawerBtn" class="drawer-btn" aria-expanded="false" data-i18n="书源">书源</button><button class="x" data-close="1" title="关闭" data-i18n-title="关闭"><svg class="ico" data-ico="close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="shelf-actions">
+        <button id="shelfSelectAllBtn" data-i18n="全选/全不选">全选/全不选</button>
+        <button id="shelfExportBtn" data-i18n="导出选中">导出选中</button>
+        <button id="shelfImportBtn" data-i18n="导入书架">导入书架</button>
+        <button id="shelfUpdateBtn" data-i18n="检查更新">检查更新</button>
+        <select id="shelfSort" title="排序方式" data-i18n-title="排序方式">
+          <option value="recent" data-i18n="最近在读">最近在读</option>
+          <option value="progress" data-i18n="按进度">按进度</option>
+          <option value="added" data-i18n="按添加时间">按添加时间</option>
+        </select>
       </div>
-    </div>
-  <div id="view-source" class="view">
-      <div class="head"><span class="head-main"><svg class="ico" data-ico="rss" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11a8 8 0 0 1 8 8M5 4.5A14.5 14.5 0 0 1 19.5 19"/><circle cx="6" cy="18" r="1.6" fill="currentColor" stroke="none"/></svg><span class="title" data-i18n="书源">书源</span></span><button class="x" data-close="1" title="关闭" data-i18n-title="关闭"><svg class="ico" data-ico="close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-      <div class="body">
-<div class="vtab-bar"><button class="vtab" data-vtab="shelf" data-i18n="我的书架">我的书架</button><button class="vtab" data-vtab="search" data-i18n="搜索">搜索</button><button class="vtab" data-vtab="source" data-i18n="书源">书源</button></div>
+      <!-- 🆕 V4.3.57（需求三批 1）：顶部「继续阅读」卡片 —— 关掉再开一键回到上次那本书 -->
+      <div id="shelfContinue"></div>
+      <div class="body" id="shelfList"><div class="empty" data-i18n="加载中…">加载中…</div></div>
+      <div class="hint area-log" id="shelfLog"></div>
+      <div id="unifiedResults" class="unified-results" hidden>
+        <div class="res-head"><span data-i18n="书源搜索结果">书源搜索结果</span><span class="src-count" id="sourceSearchCount"></span><button id="sourceSearchCancelBtn" style="display:none" data-i18n="取消">取消</button></div>
+        <div class="progressbar" id="sourceSearchProgressBar" style="display:none"><div class="progressfill busy" id="sourceSearchProgressFill"></div></div>
+        <div class="res" id="sourceSearchResults"></div>
+        <div class="hint area-log" id="sourceSearchLog"></div>
+      </div>
+      <div id="sourceDrawer" class="source-drawer" hidden>
+        <div class="drawer-head"><span data-i18n="书源与搜索">书源与搜索</span><button id="sourceDrawerClose" class="x" title="收起" data-i18n-title="收起"><svg class="ico" data-ico="close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="body drawer-body">
         <div class="hint" data-i18n="请遵守目标网站条款与版权规定。本软件不内置任何书源，仅在您主动点击时抓取。">请遵守目标网站条款与版权规定。本软件不内置任何书源，仅在您主动点击时抓取。</div>
         <!-- 🆕 V4.3.85 自动抓取：书源页的**唯一主入口**。
              用户只粘一个 URL —— 章节目录与正文容器由主进程自动识别（见 main-src/51-source-auto.js），
@@ -327,13 +327,8 @@
                  与下面「搜索」的区别：那个只搜当前选中的一条规则（且支持翻页）。 -->
             <button id="sourceSearchAllBtn" data-i18n="搜全部书源">搜全部书源</button>
             <button id="sourceNextPageBtn" style="display:none" data-i18n="下一页">下一页</button>
-            <button id="sourceSearchCancelBtn" style="display:none" data-i18n="取消">取消</button>
-            <span class="src-count" id="sourceSearchCount"></span>
           </div>
           <!-- 搜索是单次请求，拿不到字节级百分比 —— 用「来回扫动的条」表示在跑，不编造假进度 -->
-          <div class="progressbar" id="sourceSearchProgressBar" style="display:none"><div class="progressfill busy" id="sourceSearchProgressFill"></div></div>
-          <div class="res" id="sourceSearchResults"></div>
-          <div class="hint area-log" id="sourceSearchLog"></div>
         </div>
         <div class="section">
           <h3 data-i18n="抓取">抓取</h3>
@@ -360,26 +355,26 @@
         <datalist id="dlSearchTitle"></datalist>
         <datalist id="dlSearchAuthor"></datalist>
         <datalist id="dlSearchBookUrl"></datalist>
+        <div class="section">
+          <h3 data-i18n="全文搜索">全文搜索</h3>
+          <div class="hint" data-i18n="在当前打开的书里搜正文；输入即列出命中段落。">在当前打开的书里搜正文；输入即列出命中段落。</div>
+          <div class="searchbox"><input type="text" id="fullTextInput" placeholder="输入关键词，输入即搜" data-i18n-ph="输入关键词，输入即搜"><button id="fullTextClearBtn" data-i18n="清空">清空</button></div>
+          <div class="hint" id="searchHint" data-i18n="输入内容后自动搜索">输入内容后自动搜索</div>
+          <div class="res" id="searchResults"></div>
+        </div>
+        <div class="section" id="libSection">
+          <!-- V4.3.33：标题文字单独包一个 span。原先 h3 直接带文字+子元素，
+               而 applyPanelLang 用 el.textContent 整体赋值 —— 它会把 #libCount
+               这个子元素一并从 DOM 里删掉，导致书库计数再也显示不出来。 -->
+          <h3><span id="libTitle" data-i18n="书库">书库</span> <span id="libCount"></span></h3>
+          <div class="hint" data-i18n="书源搜索过的站会自动存进来。填书名后点某站的「搜本站」，就用那座站再搜一次。">书源搜索过的站会自动存进来。填书名后点某站的「搜本站」，就用那座站再搜一次。</div>
+          <!-- 🆕 V4.3.24：不用先建书源规则，也能把站点存进书库（用户要求「搜索里直接保存网站」） -->
+          <div class="lib-add"><input type="text" id="libAddInput" placeholder="站点域名或主页 URL" data-i18n-ph="站点域名或主页 URL"><button id="libAddBtn" data-i18n="＋ 加入书库">＋ 加入书库</button></div>
+          <div id="libList"><div class="empty" data-i18n="还没有站点。用「书源」搜一次书，站点会自动入库。">还没有站点。用「书源」搜一次书，站点会自动入库。</div></div>
+          <div class="area-log" id="libLog"></div>
+        </div>
+        </div>
       </div>
-    </div>
-    <div id="view-shelf" class="view">
-      <div class="head"><span class="head-main"><svg class="ico" data-ico="book" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5h6.2A2.8 2.8 0 0 1 13 7.3v12a2.2 2.2 0 0 0-2.2-2.2H4z"/><path d="M20 4.5h-6.2A2.8 2.8 0 0 0 11 7.3v12a2.2 2.2 0 0 1 2.2-2.2H20z"/></svg><span class="title" data-i18n="书架">书架</span></span><button class="x" data-close="1" title="关闭" data-i18n-title="关闭"><svg class="ico" data-ico="close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-<div class="vtab-bar"><button class="vtab" data-vtab="shelf" data-i18n="我的书架">我的书架</button><button class="vtab" data-vtab="search" data-i18n="搜索">搜索</button><button class="vtab" data-vtab="source" data-i18n="书源">书源</button></div>
-      <div class="shelf-actions">
-        <button id="shelfSelectAllBtn" data-i18n="全选/全不选">全选/全不选</button>
-        <button id="shelfExportBtn" data-i18n="导出选中">导出选中</button>
-        <button id="shelfImportBtn" data-i18n="导入书架">导入书架</button>
-        <button id="shelfUpdateBtn" data-i18n="检查更新">检查更新</button>
-        <select id="shelfSort" title="排序方式" data-i18n-title="排序方式">
-          <option value="recent" data-i18n="最近在读">最近在读</option>
-          <option value="progress" data-i18n="按进度">按进度</option>
-          <option value="added" data-i18n="按添加时间">按添加时间</option>
-        </select>
-      </div>
-      <!-- 🆕 V4.3.57（需求三批 1）：顶部「继续阅读」卡片 —— 关掉再开一键回到上次那本书 -->
-      <div id="shelfContinue"></div>
-      <div class="body" id="shelfList"><div class="empty" data-i18n="加载中…">加载中…</div></div>
-      <div class="hint area-log" id="shelfLog"></div>
     </div>
 
     <!-- 📑 V4.3.29 书签列表（原「列表」按钮升级为独立面板）

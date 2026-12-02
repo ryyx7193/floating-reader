@@ -136,7 +136,7 @@
         '跟随目标程序', '目标程序', '陪显示时机', '嵌入位置', '关闭联动', '最小化联动', '融入目标配色', '重新贴边'
       ]],
       ['#view-settings #resetAllBtn', ['恢复默认设置']],
-      ['#view-source .hint', ['请遵守目标网站条款与版权规定。本软件不内置任何书源，仅在您主动点击时抓取。']]
+      ['#sourceDrawer .hint', ['请遵守目标网站条款与版权规定。本软件不内置任何书源，仅在您主动点击时抓取。']]
     ],
     en: [
       ['#view-toolbar .row .lab', ['Text opacity', 'Window opacity', 'Border+shadow', 'Line height', 'Page margin', 'Auto-scroll (single line)']],
@@ -157,7 +157,7 @@
         'Follow target app', 'Target app', 'Show while', 'Embed area', 'Close link', 'Minimize link', 'Match target color', 'Re-dock'
       ]],
       ['#view-settings #resetAllBtn', ['Reset all settings']],
-      ['#view-source .hint', ['Follow the target site terms and copyright rules. This app ships no built-in source and only fetches when you click.']]
+      ['#sourceDrawer .hint', ['Follow the target site terms and copyright rules. This app ships no built-in source and only fetches when you click.']]
     ]
   };
   let panelLang = 'zh';
@@ -185,10 +185,10 @@
       nodes.forEach((el, i) => { if(texts[i] !== undefined) el.textContent = texts[i]; });
     });
     const ph = panelLang === 'en'
-      ? { sourceSearchInput:'Title or author', sourceBookUrl:'Paste the index/detail page URL', srcName:'Source name', libQuery:'Title / author',
+      ? { fullTextInput:'Keywords (search as you type)', sourceSearchInput:'Title or author', sourceBookUrl:'Paste the index/detail page URL', srcName:'Source name', libQuery:'Title / author',
           srcEncoding:'utf-8 / gb18030 / big5 (free text)', srcSearchBookUrlAttr:'href (free text, e.g. data-src)',
           bmFilter:'Filter by title (as you type)' }    // 📑 V4.3.29 书签列表过滤框
-      : { sourceSearchInput:'输入书名/作者', sourceBookUrl:'粘贴目录/详情页 URL', srcName:'书源名称', libQuery:'书名 / 作者',
+      : { fullTextInput:'输入关键词，输入即搜', sourceSearchInput:'输入书名/作者', sourceBookUrl:'粘贴目录/详情页 URL', srcName:'书源名称', libQuery:'书名 / 作者',
           srcEncoding:'utf-8 / gb18030 / big5（可手输）', srcSearchBookUrlAttr:'href（可手输，如 data-src）',
           bmFilter:'过滤标题（输入即筛）' };    // 📑 V4.3.29 书签列表过滤框
     Object.keys(ph).forEach(id => { const el = $(id); if(el) el.placeholder = ph[id]; });
@@ -1776,7 +1776,10 @@
 
   async function searchAllPanel(){
     if(srcAll.busy) return;
-    const q = (($('sourceSearchInput') && $('sourceSearchInput').value) || '').trim();
+    let q = (($('sourceSearchInput') && $('sourceSearchInput').value) || '').trim();
+    /* V4.6.0：统一搜索框回车时也走这里；两个输入框互为兜底，不要求用户先在抽屉里填一遍 */
+    if(!q && $('searchInput')) q = ($('searchInput').value || '').trim();
+    const ur = $('unifiedResults'); if(ur) ur.hidden = false;
     if(!q){ setSearchLog(PT('请输入搜索关键词','Enter a keyword first')); return; }
     if(!api || !api.sourceSearchAll){ setSearchLog(PT('当前版本不支持聚合搜索','This build does not support aggregated search')); return; }
 
@@ -1877,6 +1880,8 @@
       sourceTitle = r.title || rs.title || '';
       renderSourceList();
       setFetchLog('解析到 '+sourceChapters.length+' 章，可点击「抓取正文并载入」');
+      /* 结果在书架下方，章节列表却在抽屉里 —— 展开抽屉，否则用户点了结果像"没反应" */
+      toggleSourceDrawer(true);
     } else {
       setFetchLog('章节解析失败：'+((r&&r.error)||'未知错误'));
     }
@@ -1887,6 +1892,7 @@
      排序是**显示层**的事：主窗只负责把字段送齐（lastReadAt / addedAt / currentIndex / chapterCount），
      这里按用户选的列重排，不改任何落盘数据。 */
   let shelfSortMode = 'recent';
+  let shelfFilter = '';   /* V4.6.0：顶部统一搜索框的书架过滤词 */
   const jumpIdx = {};   // 多来源 ↗ 轮询指针（bookId -> 下一次要打开的序号）
   let selectedShelf = new Set();
   /* 🛡 V4.3.83：删书两段式确认的状态（面板不许弹 confirm，见删书按钮处注释） */
@@ -1899,6 +1905,16 @@
     return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
   }
   function shelfStamp(b){ return String((b && (b.lastReadAt || b.updatedAt)) || ''); }
+  /* V4.6.0：过滤只作用于显示层 —— 全选/导出/检查更新仍按整架计算，不做"半架导出"。 */
+  function filteredShelf(){
+    const list = sortedShelf();
+    const q = String(shelfFilter || '').trim().toLowerCase();
+    if(!q) return list;
+    return list.filter(function(b){
+      return String((b && b.title) || '').toLowerCase().indexOf(q) >= 0
+        || String((b && b.sourceName) || '').toLowerCase().indexOf(q) >= 0;
+    });
+  }
   function sortedShelf(){
     const list = shelfBooks.slice();
     if(shelfSortMode === 'progress') list.sort((a,b)=> shelfProgress(b) - shelfProgress(a));
@@ -1956,7 +1972,12 @@
       Array.from(selectedShelf).forEach(function(id){ if(!alive.has(id)) selectedShelf.delete(id); });
     }
     if(shelfEmpty){ box.innerHTML='<div class="empty">书架为空。从书源抓取或打开本地文件后会自动加入书架。</div>'; return; }
-    sortedShelf().forEach(b=>{
+    const shown = filteredShelf();
+    if(!shown.length && shelfBooks.length){
+      box.innerHTML = '<div class="empty">' + PT('没有匹配的书', 'No matching books') + '</div>';
+      return;
+    }
+    shown.forEach(b=>{
       const div=document.createElement('div'); div.className='item shelf-item has-check';
       /* V4.3.33 修：原来只防了 chapterCount 为 0，没防 currentIndex 缺失 ——
          Number(undefined) 是 NaN，整式算出 NaN，卡片上直接显示「NaN%」。
@@ -2083,7 +2104,39 @@
     setTimeout(()=>URL.revokeObjectURL(url), 1000);
   }
 
+  /* V4.6.0：书源抽屉开关（面板内抽屉，不另开窗口） */
+  function toggleSourceDrawer(force){
+    const d = $('sourceDrawer'); if(!d) return;
+    const open = (typeof force === 'boolean') ? force : !!d.hidden;
+    d.hidden = !open;
+    const b = $('sourceDrawerBtn');
+    if(b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   function initShelf(){
+    /* 🛥 V4.6.0 统一搜索框：输入即时过滤书架；回车搜全部书源（结果落在书架下方）。
+       原来的「搜索」tab 已并入这里，#searchInput 这个 id 保留（smoke3 盯着它）。 */
+    const uni = $('searchInput');
+    if(uni){
+      uni.addEventListener('input', e=>{
+        shelfFilter = e.target.value || '';
+        renderShelf(shelfBooks);
+      });
+      uni.addEventListener('keydown', e=>{
+        if(e.key === 'Escape'){
+          uni.value = ''; shelfFilter = ''; renderShelf(shelfBooks); return;
+        }
+        if(e.key === 'Enter'){
+          e.preventDefault();
+          const ur = $('unifiedResults'); if(ur) ur.hidden = false;
+          searchAllPanel();
+        }
+      });
+    }
+    const drawerBtn = $('sourceDrawerBtn');
+    if(drawerBtn) drawerBtn.addEventListener('click', ()=>toggleSourceDrawer());
+    const drawerClose = $('sourceDrawerClose');
+    if(drawerClose) drawerClose.addEventListener('click', ()=>toggleSourceDrawer(false));
     const allBtn=$('shelfSelectAllBtn');
     const exportBtn=$('shelfExportBtn');
     const importBtn=$('shelfImportBtn');
@@ -2232,40 +2285,14 @@
   function ensureViewInited(name){
     if(!name || viewInited[name]) return;
     viewInited[name] = true;
-    if(name === 'source') initSource();
-    else if(name === 'shelf') initShelf();
-    else if(name === 'search') initSearchView();
-  }
-  (function setupViewTabs(){
-    const bars = document.querySelectorAll('.vtab-bar');
-    if(!bars.length) return;
-    /* 🛥 V4.3.86：**不能**多占一行。面板窗高度固定，
-       第一版把 tab 放在 head 下面→书架列表少一行→
-       smoke3 报「第3本书有动作卡点不到（被遮挡）」。
-       现在直接把 tab 栏搬进已有的标题栏（隐藏原标题文字），高度为 0。 */
-    bars.forEach(function(bar){
-      const view = bar.closest ? bar.closest('.view') : null;
-      const head = view && view.querySelector('.head');
-      if(!head) return;
-      const hm = head.querySelector('.head-main');
-      if(hm) hm.style.display = 'none';
-      const x = head.querySelector('.x');
-      head.insertBefore(bar, x || null);
-    });
-    function apply(name){
-      document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
-      const v = $('view-'+name); if(v) v.classList.add('on');
-      document.querySelectorAll('.vtab').forEach(b=>b.classList.toggle('on', b.getAttribute('data-vtab')===name));
-      ensureViewInited(name);           // 🟥 V4.3.92：先把该视图的事件绑上，再通知主窗补数据
-      send('viewTab', name);            // 让主窗把该视图的数据补上
+    /* 🛥 V4.6.0：三个功能已在同一个书架视图里，一次把事件绑齐。
+       各 init* 自己只绑一次，这里仍然幂等；view-shelf 的 .on 由 50 分片按 type 加。 */
+    if(name === 'shelf'){
+      initShelf();
+      initSource();
+      if(typeof initSearchView === 'function') initSearchView();
     }
-    document.querySelectorAll('.vtab').forEach(function(b){
-      b.addEventListener('click', function(){ apply(b.getAttribute('data-vtab')); });
-    });
-    const init = (type==='search' || type==='source' || type==='shelf') ? type : 'shelf';
-    document.querySelectorAll('.vtab').forEach(b=>b.classList.toggle('on', b.getAttribute('data-vtab')===init));
-  })();
-
+  }
   (function setupSettingsFolds(){
     const FOLD = ['快捷键', '主题', '数据', '日志', '更新', '文件关联', '语言', '反馈'];
     document.querySelectorAll('#view-settings .body > .section').forEach(function(sec){
@@ -2563,8 +2590,22 @@
      视图合并后，它可能在「不是初始 tab」的情况下才第一次被切到
      （例如从书架进面板再点「搜索」），需要能被 ensureViewInited() 按需调用。 */
   function initSearchView(){
-    $('searchInput').addEventListener('input', e=>{ const q=e.target.value; if(!q.trim()){ $('searchResults').innerHTML=''; $('searchHint').textContent=PT('输入内容后自动搜索', 'Type to search'); } send('query', q); });
-    $('searchInput').addEventListener('keydown', e=>{ if(e.key==='Escape') send('close'); });
+    /* 🛥 V4.6.0：全文搜索专用框挪进抽屉；顶部 #searchInput 改做「书架过滤 + 回车搜书源」。 */
+    const si = $('fullTextInput');
+    if(si){
+      si.addEventListener('input', e=>{
+        const q=e.target.value;
+        if(!q.trim()){ $('searchResults').innerHTML=''; $('searchHint').textContent=PT('输入内容后自动搜索', 'Type to search'); }
+        send('query', q);
+      });
+      si.addEventListener('keydown', e=>{
+        if(e.key==='Escape'){ si.value=''; $('searchResults').innerHTML=''; send('query',''); }
+      });
+    }
+    const clr = $('fullTextClearBtn');
+    if(clr && si) clr.addEventListener('click', ()=>{
+      si.value=''; $('searchResults').innerHTML=''; send('query','');
+    });
     libRender();   // 🆕 V4.3.23 书库（併进全文搜索面板，用户定案）
     // 🆕 V4.3.24：手动把站点存进书库（不用先建书源规则）
     const addBtn = $('libAddBtn'); if(addBtn) addBtn.addEventListener('click', libAddByUrl);
@@ -2579,7 +2620,13 @@
      原先按 type 直接调 initSource/initShelf，只有「面板初始视图」那一页会被初始化；
      从书架切到书源时控件全没绑事件（用户反馈的「高级按钮打不开」就是这个）。
      详见 40 分片里 ensureViewInited 的注释。 */
-  else if(type==='source' || type==='shelf' || type==='search') ensureViewInited(type);
+  else if(type==='source' || type==='shelf' || type==='search'){
+    /* V4.6.0：三个入口都是同一个界面；差别只在初始动作。 */
+    const v = $('view-shelf'); if(v) v.classList.add('on');
+    ensureViewInited('shelf');
+    if(type==='source') toggleSourceDrawer(true);
+    if(type==='search') setTimeout(()=>{ const u=$('searchInput'); if(u) u.focus(); }, 60);
+  }
   // 📑 V4.3.29 书签列表
   else if(type==='bookmarks') initBookmark();
 

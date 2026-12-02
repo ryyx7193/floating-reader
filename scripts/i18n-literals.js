@@ -201,6 +201,16 @@
       "重新加载": "Reload",
       /* 🆕 V4.3.92 聚合搜索：一次搜遍所有书源 */
       "搜全部书源": "Search all sources",
+      /* 🛥 V4.6.0 三合一：统一搜索框 / 抽屉 / 书架下方结果区 */
+      "输入过滤书架，回车搜书源": "Type to filter the shelf; Enter to search all sources",
+      "输入过滤书架；回车搜全部书源": "Type to filter the shelf; Enter to search all sources",
+      "书源与搜索": "Sources & search",
+      "收起": "Collapse",
+      "书源搜索结果": "Source search results",
+      "在当前打开的书里搜正文；输入即列出命中段落。": "Search the text of the open book; matches appear as you type.",
+      "输入关键词，输入即搜": "Keywords — search as you type",
+      "清空": "Clear",
+      "没有匹配的书": "No matching books",
       "这里是给特殊站点准备的手动配置：自己写选择器、按关键词搜索、逐章核对。一般用不到。": "Manual setup for unusual sites: write your own selectors, search by keyword, check chapter by chapter. Most people never need this.",
       "规则": "Rules",
       "当前规则": "Current rule",

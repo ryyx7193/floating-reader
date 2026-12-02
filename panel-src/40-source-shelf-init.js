@@ -825,7 +825,10 @@
 
   async function searchAllPanel(){
     if(srcAll.busy) return;
-    const q = (($('sourceSearchInput') && $('sourceSearchInput').value) || '').trim();
+    let q = (($('sourceSearchInput') && $('sourceSearchInput').value) || '').trim();
+    /* V4.6.0：统一搜索框回车时也走这里；两个输入框互为兜底，不要求用户先在抽屉里填一遍 */
+    if(!q && $('searchInput')) q = ($('searchInput').value || '').trim();
+    const ur = $('unifiedResults'); if(ur) ur.hidden = false;
     if(!q){ setSearchLog(PT('请输入搜索关键词','Enter a keyword first')); return; }
     if(!api || !api.sourceSearchAll){ setSearchLog(PT('当前版本不支持聚合搜索','This build does not support aggregated search')); return; }
 
@@ -926,6 +929,8 @@
       sourceTitle = r.title || rs.title || '';
       renderSourceList();
       setFetchLog('解析到 '+sourceChapters.length+' 章，可点击「抓取正文并载入」');
+      /* 结果在书架下方，章节列表却在抽屉里 —— 展开抽屉，否则用户点了结果像"没反应" */
+      toggleSourceDrawer(true);
     } else {
       setFetchLog('章节解析失败：'+((r&&r.error)||'未知错误'));
     }
@@ -936,6 +941,7 @@
      排序是**显示层**的事：主窗只负责把字段送齐（lastReadAt / addedAt / currentIndex / chapterCount），
      这里按用户选的列重排，不改任何落盘数据。 */
   let shelfSortMode = 'recent';
+  let shelfFilter = '';   /* V4.6.0：顶部统一搜索框的书架过滤词 */
   const jumpIdx = {};   // 多来源 ↗ 轮询指针（bookId -> 下一次要打开的序号）
   let selectedShelf = new Set();
   /* 🛡 V4.3.83：删书两段式确认的状态（面板不许弹 confirm，见删书按钮处注释） */
@@ -948,6 +954,16 @@
     return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
   }
   function shelfStamp(b){ return String((b && (b.lastReadAt || b.updatedAt)) || ''); }
+  /* V4.6.0：过滤只作用于显示层 —— 全选/导出/检查更新仍按整架计算，不做"半架导出"。 */
+  function filteredShelf(){
+    const list = sortedShelf();
+    const q = String(shelfFilter || '').trim().toLowerCase();
+    if(!q) return list;
+    return list.filter(function(b){
+      return String((b && b.title) || '').toLowerCase().indexOf(q) >= 0
+        || String((b && b.sourceName) || '').toLowerCase().indexOf(q) >= 0;
+    });
+  }
   function sortedShelf(){
     const list = shelfBooks.slice();
     if(shelfSortMode === 'progress') list.sort((a,b)=> shelfProgress(b) - shelfProgress(a));
@@ -1005,7 +1021,12 @@
       Array.from(selectedShelf).forEach(function(id){ if(!alive.has(id)) selectedShelf.delete(id); });
     }
     if(shelfEmpty){ box.innerHTML='<div class="empty">书架为空。从书源抓取或打开本地文件后会自动加入书架。</div>'; return; }
-    sortedShelf().forEach(b=>{
+    const shown = filteredShelf();
+    if(!shown.length && shelfBooks.length){
+      box.innerHTML = '<div class="empty">' + PT('没有匹配的书', 'No matching books') + '</div>';
+      return;
+    }
+    shown.forEach(b=>{
       const div=document.createElement('div'); div.className='item shelf-item has-check';
       /* V4.3.33 修：原来只防了 chapterCount 为 0，没防 currentIndex 缺失 ——
          Number(undefined) 是 NaN，整式算出 NaN，卡片上直接显示「NaN%」。
@@ -1132,7 +1153,39 @@
     setTimeout(()=>URL.revokeObjectURL(url), 1000);
   }
 
+  /* V4.6.0：书源抽屉开关（面板内抽屉，不另开窗口） */
+  function toggleSourceDrawer(force){
+    const d = $('sourceDrawer'); if(!d) return;
+    const open = (typeof force === 'boolean') ? force : !!d.hidden;
+    d.hidden = !open;
+    const b = $('sourceDrawerBtn');
+    if(b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   function initShelf(){
+    /* 🛥 V4.6.0 统一搜索框：输入即时过滤书架；回车搜全部书源（结果落在书架下方）。
+       原来的「搜索」tab 已并入这里，#searchInput 这个 id 保留（smoke3 盯着它）。 */
+    const uni = $('searchInput');
+    if(uni){
+      uni.addEventListener('input', e=>{
+        shelfFilter = e.target.value || '';
+        renderShelf(shelfBooks);
+      });
+      uni.addEventListener('keydown', e=>{
+        if(e.key === 'Escape'){
+          uni.value = ''; shelfFilter = ''; renderShelf(shelfBooks); return;
+        }
+        if(e.key === 'Enter'){
+          e.preventDefault();
+          const ur = $('unifiedResults'); if(ur) ur.hidden = false;
+          searchAllPanel();
+        }
+      });
+    }
+    const drawerBtn = $('sourceDrawerBtn');
+    if(drawerBtn) drawerBtn.addEventListener('click', ()=>toggleSourceDrawer());
+    const drawerClose = $('sourceDrawerClose');
+    if(drawerClose) drawerClose.addEventListener('click', ()=>toggleSourceDrawer(false));
     const allBtn=$('shelfSelectAllBtn');
     const exportBtn=$('shelfExportBtn');
     const importBtn=$('shelfImportBtn');
@@ -1281,40 +1334,14 @@
   function ensureViewInited(name){
     if(!name || viewInited[name]) return;
     viewInited[name] = true;
-    if(name === 'source') initSource();
-    else if(name === 'shelf') initShelf();
-    else if(name === 'search') initSearchView();
-  }
-  (function setupViewTabs(){
-    const bars = document.querySelectorAll('.vtab-bar');
-    if(!bars.length) return;
-    /* 🛥 V4.3.86：**不能**多占一行。面板窗高度固定，
-       第一版把 tab 放在 head 下面→书架列表少一行→
-       smoke3 报「第3本书有动作卡点不到（被遮挡）」。
-       现在直接把 tab 栏搬进已有的标题栏（隐藏原标题文字），高度为 0。 */
-    bars.forEach(function(bar){
-      const view = bar.closest ? bar.closest('.view') : null;
-      const head = view && view.querySelector('.head');
-      if(!head) return;
-      const hm = head.querySelector('.head-main');
-      if(hm) hm.style.display = 'none';
-      const x = head.querySelector('.x');
-      head.insertBefore(bar, x || null);
-    });
-    function apply(name){
-      document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
-      const v = $('view-'+name); if(v) v.classList.add('on');
-      document.querySelectorAll('.vtab').forEach(b=>b.classList.toggle('on', b.getAttribute('data-vtab')===name));
-      ensureViewInited(name);           // 🟥 V4.3.92：先把该视图的事件绑上，再通知主窗补数据
-      send('viewTab', name);            // 让主窗把该视图的数据补上
+    /* 🛥 V4.6.0：三个功能已在同一个书架视图里，一次把事件绑齐。
+       各 init* 自己只绑一次，这里仍然幂等；view-shelf 的 .on 由 50 分片按 type 加。 */
+    if(name === 'shelf'){
+      initShelf();
+      initSource();
+      if(typeof initSearchView === 'function') initSearchView();
     }
-    document.querySelectorAll('.vtab').forEach(function(b){
-      b.addEventListener('click', function(){ apply(b.getAttribute('data-vtab')); });
-    });
-    const init = (type==='search' || type==='source' || type==='shelf') ? type : 'shelf';
-    document.querySelectorAll('.vtab').forEach(b=>b.classList.toggle('on', b.getAttribute('data-vtab')===init));
-  })();
-
+  }
   (function setupSettingsFolds(){
     const FOLD = ['快捷键', '主题', '数据', '日志', '更新', '文件关联', '语言', '反馈'];
     document.querySelectorAll('#view-settings .body > .section').forEach(function(sec){

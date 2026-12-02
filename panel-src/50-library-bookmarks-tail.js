@@ -265,8 +265,22 @@
      视图合并后，它可能在「不是初始 tab」的情况下才第一次被切到
      （例如从书架进面板再点「搜索」），需要能被 ensureViewInited() 按需调用。 */
   function initSearchView(){
-    $('searchInput').addEventListener('input', e=>{ const q=e.target.value; if(!q.trim()){ $('searchResults').innerHTML=''; $('searchHint').textContent=PT('输入内容后自动搜索', 'Type to search'); } send('query', q); });
-    $('searchInput').addEventListener('keydown', e=>{ if(e.key==='Escape') send('close'); });
+    /* 🛥 V4.6.0：全文搜索专用框挪进抽屉；顶部 #searchInput 改做「书架过滤 + 回车搜书源」。 */
+    const si = $('fullTextInput');
+    if(si){
+      si.addEventListener('input', e=>{
+        const q=e.target.value;
+        if(!q.trim()){ $('searchResults').innerHTML=''; $('searchHint').textContent=PT('输入内容后自动搜索', 'Type to search'); }
+        send('query', q);
+      });
+      si.addEventListener('keydown', e=>{
+        if(e.key==='Escape'){ si.value=''; $('searchResults').innerHTML=''; send('query',''); }
+      });
+    }
+    const clr = $('fullTextClearBtn');
+    if(clr && si) clr.addEventListener('click', ()=>{
+      si.value=''; $('searchResults').innerHTML=''; send('query','');
+    });
     libRender();   // 🆕 V4.3.23 书库（併进全文搜索面板，用户定案）
     // 🆕 V4.3.24：手动把站点存进书库（不用先建书源规则）
     const addBtn = $('libAddBtn'); if(addBtn) addBtn.addEventListener('click', libAddByUrl);
@@ -281,7 +295,13 @@
      原先按 type 直接调 initSource/initShelf，只有「面板初始视图」那一页会被初始化；
      从书架切到书源时控件全没绑事件（用户反馈的「高级按钮打不开」就是这个）。
      详见 40 分片里 ensureViewInited 的注释。 */
-  else if(type==='source' || type==='shelf' || type==='search') ensureViewInited(type);
+  else if(type==='source' || type==='shelf' || type==='search'){
+    /* V4.6.0：三个入口都是同一个界面；差别只在初始动作。 */
+    const v = $('view-shelf'); if(v) v.classList.add('on');
+    ensureViewInited('shelf');
+    if(type==='source') toggleSourceDrawer(true);
+    if(type==='search') setTimeout(()=>{ const u=$('searchInput'); if(u) u.focus(); }, 60);
+  }
   // 📑 V4.3.29 书签列表
   else if(type==='bookmarks') initBookmark();
 
