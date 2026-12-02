@@ -1,0 +1,25 @@
+{
+  "name": "示例站点（example.com）",
+  "encoding": "utf-8",
+  "chapterList": {
+    "item": ".chapter-list a",
+    "linkAttr": "href",
+    "titleAttr": null
+  },
+  "content": {
+    "content": "#content",
+    "remove": "script,style,.ad"
+  },
+  "search": {
+    "urlTemplate": "https://example.com/search?q={kw}&page={page}",
+    "resultItem": ".result-item",
+    "title": "h3 a",
+    "author": ".author",
+    "bookUrl": "h3 a",
+    "bookUrlAttr": "href"
+  },
+  "concurrent": 3,
+  "requestInterval": 250,
+  "chaptersReversed": false,
+  "contentAutoPaginate": false
+}

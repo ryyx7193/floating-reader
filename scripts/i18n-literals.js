@@ -193,6 +193,14 @@
       "粘贴目录页或详情页的 URL，剩下的交给它：自动识别章节与正文、抓完整本并直接打开。": "Paste the index or detail page URL and let it do the rest: it finds the chapters and the content automatically, fetches the whole book and opens it.",
       "自动抓取并载入": "Auto fetch and load",
       "高级": "Advanced",
+      /* 🧩 V4.3.92 插件（书源规则包）：应用只留接口，插件由使用者自己放进目录 */
+      "插件": "Plugins",
+      "插件是一份 JSON 书源规则，放进插件目录就能被「搜全部书源」用到。应用不内置、不下载任何规则。": "A plugin is a JSON source rule. Drop it into the plugin folder and Search all sources will pick it up. The app ships and downloads no rules.",
+      "已装插件": "Installed plugins",
+      "打开插件目录": "Open plugin folder",
+      "重新加载": "Reload",
+      /* 🆕 V4.3.92 聚合搜索：一次搜遍所有书源 */
+      "搜全部书源": "Search all sources",
       "这里是给特殊站点准备的手动配置：自己写选择器、按关键词搜索、逐章核对。一般用不到。": "Manual setup for unusual sites: write your own selectors, search by keyword, check chapter by chapter. Most people never need this.",
       "规则": "Rules",
       "当前规则": "Current rule",

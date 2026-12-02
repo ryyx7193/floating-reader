@@ -261,14 +261,10 @@
     libLog('已载入 ' + contents.length + ' 章' + (all.length > cap ? ('（共 ' + all.length + ' 章，其余可到书源面板续抓）') : ''));
   }
 
-  if(type==='toolbar') initToolbar();
-  else if(type==='settings') initSettings();
-  else if(type==='toc'){ $('tocList').addEventListener('click', e=>{ }); }
-  else if(type==='source') initSource();
-  else if(type==='shelf') initShelf();
-  // 📑 V4.3.29 书签列表
-  else if(type==='bookmarks') initBookmark();
-  else if(type==='search'){
+  /* 🆕 V4.3.92：搜索视图的初始化从内联块抽成函数。
+     视图合并后，它可能在「不是初始 tab」的情况下才第一次被切到
+     （例如从书架进面板再点「搜索」），需要能被 ensureViewInited() 按需调用。 */
+  function initSearchView(){
     $('searchInput').addEventListener('input', e=>{ const q=e.target.value; if(!q.trim()){ $('searchResults').innerHTML=''; $('searchHint').textContent=PT('输入内容后自动搜索', 'Type to search'); } send('query', q); });
     $('searchInput').addEventListener('keydown', e=>{ if(e.key==='Escape') send('close'); });
     libRender();   // 🆕 V4.3.23 书库（併进全文搜索面板，用户定案）
@@ -277,6 +273,17 @@
     const addInp = $('libAddInput');
     if(addInp) addInp.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); libAddByUrl(); } });
   }
+
+  if(type==='toolbar') initToolbar();
+  else if(type==='settings') initSettings();
+  else if(type==='toc'){ $('tocList').addEventListener('click', e=>{ }); }
+  /* 🟥 V4.3.92：书架/搜索/书源三个视图统一走 ensureViewInited（幂等）——
+     原先按 type 直接调 initSource/initShelf，只有「面板初始视图」那一页会被初始化；
+     从书架切到书源时控件全没绑事件（用户反馈的「高级按钮打不开」就是这个）。
+     详见 40 分片里 ensureViewInited 的注释。 */
+  else if(type==='source' || type==='shelf' || type==='search') ensureViewInited(type);
+  // 📑 V4.3.29 书签列表
+  else if(type==='bookmarks') initBookmark();
 
   if(api && api.onPanelUpdate) api.onPanelUpdate(p => {
     // 合并目录章节缓存

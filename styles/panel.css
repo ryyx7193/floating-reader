@@ -197,6 +197,15 @@
   .res .item { display:flex; flex-direction:column; gap:2px; white-space:normal; }
   .res .item .t { font-size:var(--fs-sm); color:var(--color-text); font-weight:600; }
   .res .item .s { font-size:var(--fs-xs); color:var(--color-muted); word-break:break-all; }
+  /* 🆕 V4.3.92：搜索结果行内的「＋书架」—— 一键入架、不打断当前阅读。
+     标题与按钮同一行：标题可收缩省略，按钮固定不被挤掉。 */
+  .res .item .t-row { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+  .res .item .t-row .t { flex:1 1 auto; min-width:0; }
+  .res .item .add-shelf { flex:0 0 auto; font-size:var(--fs-xs); line-height:1.4; padding:2px 8px;
+    border:1px solid var(--ui-border); border-radius:var(--r-sm); background:transparent;
+    color:var(--color-primary); cursor:pointer; white-space:nowrap; }
+  .res .item .add-shelf:hover { background:rgb(var(--surface-2-rgb) / var(--ui-alpha)); }
+  .res .item .add-shelf:disabled { opacity:0.5; cursor:not-allowed; }
   .hint { font-size:var(--fs-xs); color:var(--color-muted); margin-bottom:8px; }
 
   .progressbar { height:6px; background:rgb(var(--surface-3-rgb) / var(--ui-alpha)); border-radius:var(--r-xs); overflow:hidden; margin:6px 0; }

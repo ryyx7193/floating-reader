@@ -276,6 +276,16 @@
         <button id="advToggle" class="adv-toggle" aria-expanded="false"><svg class="ico" data-ico="chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg><span data-i18n="高级">高级</span></button>
         <div id="advBody" hidden>
           <div class="hint" data-i18n="这里是给特殊站点准备的手动配置：自己写选择器、按关键词搜索、逐章核对。一般用不到。">这里是给特殊站点准备的手动配置：自己写选择器、按关键词搜索、逐章核对。一般用不到。</div>
+        <!-- 🧩 V4.3.92 插件（用户定案：插件单独做，应用只留接口）。
+             应用不内置、不下载、不托管任何规则；插件就是使用者自己放进目录的 JSON 规则包。
+             ⚠️ 这段必须排在条款提示（本视图第 0 个 .hint）之后：PANEL_LIST_TEXT 的
+             ['#view-source .hint', [...]] 只按 DOM 顺序对齐第 0 条，插到前面会让翻译串位。 -->
+        <div class="section">
+          <h3 data-i18n="插件">插件</h3>
+          <div class="hint" data-i18n="插件是一份 JSON 书源规则，放进插件目录就能被「搜全部书源」用到。应用不内置、不下载任何规则。">插件是一份 JSON 书源规则，放进插件目录就能被「搜全部书源」用到。应用不内置、不下载任何规则。</div>
+          <div class="srow"><span data-i18n="已装插件">已装插件</span><div><span class="src-count" id="pluginCount"></span><button id="pluginOpenDirBtn" data-i18n="打开插件目录">打开插件目录</button><button id="pluginReloadBtn" data-i18n="重新加载">重新加载</button></div></div>
+          <div class="hint area-log" id="pluginLog"></div>
+        </div>
         <div class="section">
           <h3 data-i18n="规则">规则</h3>
           <div class="srow"><span data-i18n="当前规则">当前规则</span><select id="sourceRuleSelect"></select></div>
@@ -313,6 +323,9 @@
                翻页要规则里的「搜索URL」带 {page} 才会出现（不带就只有一页，不给假的下一页）。
                取消是「软取消」：请求已经在路上拦不回来，等它返回后结果直接丢弃，并如实说明。 -->
           <div class="src-acts">
+            <!-- 🆕 V4.3.92 聚合搜索：一次搜遍所有带「搜索URL」的书源，结果按站点合并去重。
+                 与下面「搜索」的区别：那个只搜当前选中的一条规则（且支持翻页）。 -->
+            <button id="sourceSearchAllBtn" data-i18n="搜全部书源">搜全部书源</button>
             <button id="sourceNextPageBtn" style="display:none" data-i18n="下一页">下一页</button>
             <button id="sourceSearchCancelBtn" style="display:none" data-i18n="取消">取消</button>
             <span class="src-count" id="sourceSearchCount"></span>

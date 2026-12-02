@@ -4203,6 +4203,46 @@ if(rebind){
                    调用方与门禁都无法区分"载入了"和"被作废了"。 */
                 return true;
             }
+            /* 🆕 V4.3.92（用户：“搜到书 → 一键加入书架 → 回书架直接读”）：
+               把书源结果存进书架，**不切换当前正在读的书**。
+               与 load-book 的区别：那个是“现在就读”（会覆盖 state、清掉当前书签与来源列表）；
+               这个是“先存着” —— 只抓目录、写库、刷新书架，state 一点不动。
+               🟥 不抓正文：几千章全抓要几十秒到几分钟，用户点「加入书架」时不该被按住；
+               正文在书架里打开时按现有链路按需抓。 */
+            async function addSourceBookToShelf(v){
+                try{
+                    const r = await window.readerAPI.sourceChapters({ url: v.url, rule: v.rule });
+                    if(!r || !r.ok) return { ok:false, error: (r && r.error) || TT('章节解析失败','Failed to parse chapters') };
+                    const chapters = r.chapters || [];
+                    if(!chapters.length) return { ok:false, error: TT('没解析到章节，检查规则选择器','No chapters parsed — check the rule selectors') };
+                    const title = r.title || v.title || TT('书源书籍','Source book');
+                    const meta = {
+                        id: 'book_' + Date.now(),
+                        title,
+                        sourceName: (v.rule && v.rule.name) || '',
+                        currentIndex: 0,
+                        scrollPositions: {},
+                        bookmarks: [],
+                        annotations: [],
+                        chapterCount: chapters.length,
+                        sourceRule: v.rule || null,
+                        sourceUrl: v.url || '',
+                        sourceUrls: [v.url || ''],
+                        addedAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString(),
+                        kind: 'source',
+                        format: '',
+                        lastReadAt: '',
+                        cover: ensureBookCover(title, (chapters[0] && chapters[0].title) || ''),
+                    };
+                    await DB.saveBook(meta, chapters);
+                    try{ await refreshShelfPanel(); }catch(e){}
+                    try{ await refreshTabs(); }catch(e){}
+                    return { ok:true, id: meta.id, chapterCount: chapters.length };
+                }catch(e){
+                    return { ok:false, error: (e && e.message) || String(e) };
+                }
+            }
             /* 🟥 V4.3.48（R7-3）：「打开外部资源」的**统一出口**。
                原先散在 5 处，写法都是 `try{ window.readerAPI.openExternal(v) }catch(e){}` ——
                `openExternal` 走 IPC invoke、返回 **Promise**，同步 try/catch 抓不到拒绝；
@@ -4290,6 +4330,17 @@ if(rebind){
                         epoch = rec.epoch;
                     }
                     await loadSourceBookIntoReader(v, epoch);
+                    return;
+                }
+                /* 🆕 V4.3.92（用户：“搜到书 → 一键加入书架 → 回书架直接读”）：
+                   只存不打开。与上面的 load-book 是两条路：那个会切走当前书，
+                   这个连 state 都不碰，正在读的进度、书签、来源列表全部原样保留。 */
+                if(action==='add-to-shelf' && v && v.url && v.rule){
+                    addSourceBookToShelf(v).then(res=>{
+                        const payload = { sourceEvent:'shelfAdd', ok: !!(res && res.ok), title: v.title || '', error: (res && res.error) || '', chapterCount: (res && res.chapterCount) || 0 };
+                        sendPanelData('source', payload);
+                        sendPanelData('search', payload);
+                    });
                     return;
                 }
                 /* 🆘 V4.3.28 修复：SOS 按钮此前无人处理（工具栏 sosBtn 点击发来的 action==='sos'

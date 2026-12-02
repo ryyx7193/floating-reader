@@ -363,7 +363,7 @@ function normalizeBookUrl(u) {
 }
 /* 📑 V4.3.29：搜索支持翻页 —— 模板里写 {page}（页码）就会翻页，没写就只有一页。
    page 从 1 开始；翻到空页时返回 ok + 空结果，让面板知道「没有更多了」而不是当成报错。 */
-async function searchSource(query, rule, page) {
+async function searchSource(query, rule, page, opts) {
   if (!cheerio) return { ok: false, error: TT('解析组件未加载','Parser component not loaded') };
   const s = rule.search;
   if (!s || !s.urlTemplate) return { ok: false, error: TT('规则缺少搜索模板 search.urlTemplate','Rule is missing the search template: search.urlTemplate') };
@@ -375,7 +375,7 @@ async function searchSource(query, rule, page) {
   let url = String(s.urlTemplate).split('{kw}').join(encodeURIComponent(query));
   if (hasPage) url = url.split('{page}').join(String(pageNo));
   try {
-    const buf = await sourceFetch(url);
+    const buf = await sourceFetch(url, opts && opts.timeout);
     const html = sourceDecode(buf, rule.encoding);
     const $ = cheerio.load(html);
     const items = $(s.resultItem || 'a').toArray();
@@ -418,6 +418,144 @@ async function searchSource(query, rule, page) {
     logToFile('error', 'search source failed: ' + (err && err.message || err));
     return { ok: false, error: (err && err.message) || String(err), page: pageNo, hasPage };
   }
+}
+
+/* 🔎 V4.3.92 聚合搜索：把「搜一条规则」扩展成「并发搜所有书源」。
+   用户想要的是「一次搜索看遍所有已导入书源」，而不是挨个选规则再点搜索。
+   🟥 设计约束：
+     · 并发限流（默认 6，最多 12）—— 不设限会让几十个站同时被请求，既慢又容易被站点封；
+     · 单站失败**不阻塞**整体：失败明细随结果一起返回，由面板如实展示（不假装成功）；
+     · 跨站去重按规范化 URL —— 不同站点 URL 天然不同，这里主要防「同一站配了多条规则」重复；
+     · 每条结果带上 source（规则名）与 rule（规则本体），面板据此直接载入，
+       不必再要求用户先在上面的下拉里选中对应规则。 */
+async function searchAllSources(query, rules, opts) {
+  const list = (Array.isArray(rules) ? rules : []).filter(r => r && r.search && r.search.urlTemplate);
+  if (!list.length) {
+    return { ok: false, error: TT('没有可搜索的书源：规则里要有「搜索URL」模板', 'No searchable sources — a rule needs a search URL template') };
+  }
+  const concurrency = Math.max(1, Math.min(12, Number(opts && opts.concurrency) || 6));
+  const timeout = Math.max(3000, Math.min(30000, Number(opts && opts.timeout) || 12000));
+  const onProgress = opts && typeof opts.onProgress === 'function' ? opts.onProgress : null;
+
+  const results = [];
+  const errors = [];
+  const seen = new Set();
+  let cursor = 0;
+  let done = 0;
+  let dupes = 0;
+
+  async function worker() {
+    while (cursor < list.length) {
+      const rule = list[cursor++];
+      let r = null;
+      try { r = await searchSource(query, rule, 1, { timeout }); }
+      catch (e) { r = { ok: false, error: (e && e.message) || String(e) }; }
+      if (r && r.ok) {
+        for (const rs of (r.results || [])) {
+          const key = normalizeBookUrl(rs.url);
+          if (key && seen.has(key)) { dupes++; continue; }
+          if (key) seen.add(key);
+          results.push(Object.assign({}, rs, { source: rule.name || '', rule }));
+        }
+      } else {
+        errors.push({ name: rule.name || '(未命名)', error: (r && r.error) || '未知错误' });
+      }
+      done++;
+      if (onProgress) {
+        try {
+          onProgress({ done, total: list.length, name: rule.name || '', ok: !!(r && r.ok), got: r && r.ok ? (r.results || []).length : 0 });
+        } catch (e) {}
+      }
+    }
+  }
+
+  const workers = [];
+  for (let i = 0; i < Math.min(concurrency, list.length); i++) workers.push(worker());
+  await Promise.all(workers);
+
+  return {
+    ok: true,
+    results,
+    errors,
+    stats: { total: list.length, ok: list.length - errors.length, failed: errors.length, dupes, found: results.length },
+  };
+}
+
+/* 📦 V4.3.92 批量导入：一个 JSON 里放整个规则包（数组）。
+   与单条导入共用同一套校验；同名规则按「后导入覆盖」处理，
+   并分别回报新增/更新条数 —— 面板能显示「新增 N、更新 M、失败 K」，
+   而不是笼统一句「导入成功」把失败条目吞掉。 */
+function importSourceRules(input) {
+  const arr = Array.isArray(input) ? input : (input && typeof input === 'object' ? [input] : null);
+  if (!arr) return { ok: false, error: TT('导入内容必须是规则对象或规则数组', 'Import must be a rule object or an array of rules') };
+  if (!arr.length) return { ok: false, error: TT('规则包是空的', 'The rule bundle is empty') };
+  const rules = loadSourceRules();
+  let added = 0;
+  let updated = 0;
+  const failed = [];
+  for (const rule of arr) {
+    const err = validateSourceRule(rule);
+    if (err) { failed.push({ name: (rule && rule.name) || '(未命名)', error: err }); continue; }
+    const idx = rules.findIndex(r => r && r.name === rule.name);
+    if (idx >= 0) { rules[idx] = rule; updated++; } else { rules.push(rule); added++; }
+  }
+  if (!saveSourceRules(rules)) {
+    return { ok: false, error: TT('规则写盘失败（磁盘空间或权限问题），详见日志', 'Failed to write the rules to disk (disk space or permissions); see the log') };
+  }
+  return { ok: true, added, updated, failed, rules };
+}
+
+/* 🧩 V4.3.92 插件：书源规则以 JSON 文件形式放在 userData/plugins/ 下。
+   🟥 合规边界（用户定案「插件单独做，应用只留接口」）：
+     · 应用**不内置、不托管、不分发**任何规则；插件文件由使用者自己放进目录；
+     · 应用只提供两件能力：联网抓取 + 按选择器解析；规则怎么抓由插件描述；
+     · 仓库里只放字段说明与 example.com 占位示例，不出现任何真实站点。
+   一个插件文件可以是单条规则，也可以是规则数组（= 一个规则包）。 */
+function pluginsDir() {
+  const d = path.join(app.getPath('userData'), 'plugins');
+  try { if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true }); } catch (e) {}
+  return d;
+}
+
+/* 扫描插件目录。**不抛错**：单个文件坏了只记进 errors，其余插件照常可用 ——
+   一个手滑写坏的 JSON 不该让整个书源功能瘫痪。 */
+function loadPlugins() {
+  const dir = pluginsDir();
+  const out = { dir, plugins: [], rules: [], errors: [] };
+  let files = [];
+  try { files = fs.readdirSync(dir).filter(f => /\.json$/i.test(f)).sort(); } catch (e) { return out; }
+  for (const f of files) {
+    const full = path.join(dir, f);
+    try {
+      const raw = JSON.parse(fs.readFileSync(full, 'utf8'));
+      const arr = Array.isArray(raw) ? raw : [raw];
+      const okRules = [];
+      for (const rule of arr) {
+        const err = validateSourceRule(rule);
+        if (err) out.errors.push({ file: f, name: (rule && rule.name) || '(未命名)', error: err });
+        else okRules.push(rule);
+      }
+      if (okRules.length) {
+        out.plugins.push({ file: f, name: (okRules[0] && okRules[0].name) || f, count: okRules.length });
+        out.rules.push.apply(out.rules, okRules);
+      }
+    } catch (e) {
+      out.errors.push({ file: f, name: f, error: (e && e.message) || String(e) });
+    }
+  }
+  return out;
+}
+
+/* 用户规则 + 插件规则合并。同名时**用户规则优先** —— 他手动保存过说明显式改过，
+   插件只作补充；否则插件升级一次就把用户的调整覆盖掉了。 */
+function loadAllRules() {
+  const user = loadSourceRules();
+  const merged = user.slice();
+  const seen = new Set(user.map(r => r && r.name));
+  for (const r of loadPlugins().rules) {
+    if (r && !seen.has(r.name)) { merged.push(r); seen.add(r.name); }
+  }
+  return merged;
 }
 
 // ---------- 站点判定（V4.3.23「书库」的地基）----------

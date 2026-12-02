@@ -11,11 +11,12 @@
  * 这是纵深防御：主窗与面板的**能力边界按窗口分开**。
  *
  * 🟥 这里的方法清单必须与 `scripts/panel.js` **实际用到**的一一对应：
- *    exportLogs / logError / onPanelUpdate / onSourceProgress / openExternal /
- *    openLogFolder / openPanel / openTextFile / panelAction / panelReady /
+ *    exportLogs / logError / onPanelUpdate / onSourceProgress / onSourceSearchProgress /
+ *    openExternal / openLogFolder / openPanel / openTextFile / panelAction / panelReady /
+ *    pluginList / pluginOpenDir /
  *    saveTextFile / siteJudge / sourceAddRule / sourceCancel / sourceAuto / sourceChapters /
- *    sourceContents / sourceFetchOne / sourceListRules / sourceRemoveRule /
- *    sourceSearch / tailLog   （共 22 个）
+ *    sourceContents / sourceFetchOne / sourceImportRules / sourceListRules / sourceRemoveRule /
+ *    sourceSearch / sourceSearchAll / tailLog   （共 27 个）
  * 门禁 `_v461_panel_api_gate.js` 会逐字核对这份清单与 panel.js 的调用，
  * 两边不一致（漏一个面板就崩、多一个就是多余的暴露面）都会红。
  */
@@ -39,6 +40,13 @@ contextBridge.exposeInMainWorld('readerAPI', {
   /* 🆕 V4.3.85：自动抓取（一个 URL → 自动识别 → 整本） */
   sourceAuto: (payload) => ipcRenderer.invoke('source:auto', payload),
   sourceSearch: (payload) => ipcRenderer.invoke('source:search', payload),
+  /* 🆕 V4.3.92：聚合搜索（并发搜全部书源，逐站进度回传）+ 规则包批量导入 */
+  sourceSearchAll: (payload) => ipcRenderer.invoke('source:search-all', payload),
+  sourceImportRules: (payload) => ipcRenderer.invoke('source:import-rules', payload),
+  onSourceSearchProgress: (cb) => ipcRenderer.on('source:search-progress', (e, p) => cb(p)),
+  /* 🧩 V4.3.92 插件：只读列出插件目录 + 打开目录（应用不写、不下载插件） */
+  pluginList: () => ipcRenderer.invoke('plugin:list'),
+  pluginOpenDir: () => ipcRenderer.invoke('plugin:open-dir'),
   sourceFetchOne: (payload) => ipcRenderer.invoke('source:fetch-one', payload),
   sourceCancel: () => ipcRenderer.send('source:cancel'),
   onSourceProgress: (cb) => ipcRenderer.on('source:progress', (e, p) => cb(p)),

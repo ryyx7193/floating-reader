@@ -367,9 +367,25 @@
         @keyframes scrollText { 0%{transform:translateX(100%);} 100%{transform:translateX(-100%);} }
 
         /* 底部状态栏 */
+        /* 🆕 V4.3.92：底部栏文字发虚的修复（用户反馈：主窗底部「上一章 / 加载」一带字体怪糊）。
+           根因在全局那两行（本文件第 6 行）：
+             · `-webkit-font-smoothing:antialiased` —— 在 Windows 上会**关掉 ClearType 亚像素渲染**，
+               改用灰度抗锯齿。11~12px 的中文在深色底上就变成「边缘发灰、整体发虚」。
+               这条本来是 macOS 的调法（Mac 默认就是亚像素，设 antialiased 更细腻），
+               搬到 Windows 上是负优化。
+             · `text-rendering:geometricPrecision` —— 强制几何精度，字形容易落在非整数像素上，
+               在小字号下进一步加重模糊。
+           这里只对底部栏恢复系统默认渲染，**先不动全局**：全局一改所有界面文字的字重观感都会变，
+           影响面太大。先在最明显的这一处验证，确认效果好再考虑推广到全局。 */
+        .footer, .footer *, .btn-group, .btn-group * {
+            -webkit-font-smoothing: auto;
+            -moz-osx-font-smoothing: auto;
+            text-rendering: auto;
+        }
         .footer { display:flex; align-items:center; gap:10px; padding:6px 12px; flex-shrink:0; }
-        .footer #statusText { font-size:calc(11px * var(--ui-scale)); color:var(--color-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:46%; }
-        .footer .mode-indicator { font-size:calc(11px * var(--ui-scale)); color:var(--color-muted); white-space:nowrap; }
+        /* 11px → 12px：中文在 11px 下笔画挤在一起，本来就是「发虚」的放大器，和右侧按钮 12px 对齐 */
+        .footer #statusText { font-size:calc(12px * var(--ui-scale)); color:var(--color-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:46%; }
+        .footer .mode-indicator { font-size:calc(12px * var(--ui-scale)); color:var(--color-muted); white-space:nowrap; }
         .progress-bar { flex:1; height:4px; background:var(--surface-3); border-radius:var(--r-xs); overflow:hidden; cursor:pointer; }
         .progress-bar .fill { height:100%; background:var(--color-primary); width:0; }
 

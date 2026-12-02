@@ -40,7 +40,7 @@
 
 - 拖拽导入 TXT / EPUB / PDF / DOCX / Markdown，编码自动识别（UTF-8 / UTF-16 / GB18030 / Big5）
 - 书架管理、封面、阅读进度、最近阅读标签栏
-- 书源规则引擎：导入 JSON 规则后按站点结构抓取。**不内置任何书源**，见 [COMPLIANCE.md](COMPLIANCE.md)
+- 书源插件：把 JSON 规则放进插件目录即可用，「搜全部书源」一次搜遍所有插件，结果按来源标注、合并去重。**不内置、不下载任何规则**，格式见 [PLUGIN-SCHEMA.md](PLUGIN-SCHEMA.md)，边界见 [COMPLIANCE.md](COMPLIANCE.md)
 
 **检索与标记**
 

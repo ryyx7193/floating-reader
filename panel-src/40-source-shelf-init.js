@@ -536,7 +536,23 @@
       if(!f || f.canceled) return;
       if(f.error){ setRuleLog('规则导入失败：'+f.error); return; }
       try{
-        const rule = JSON.parse(f.content);
+        const parsed = JSON.parse(f.content);
+        /* 🆕 V4.3.92：一个文件可以是**规则包**（数组），也可以是单条规则。
+           批量导入分别回报新增/更新/失败条数，失败条目连名字和原因一起列出 ——
+           不能像原先那样把整包当一条处理（数组会直接校验失败，用户只看到"导入失败"）。 */
+        if(api.sourceImportRules){
+          const res = await api.sourceImportRules(parsed);
+          if(res && res.ok){
+            sourceRules = res.rules || [];
+            refreshSourceRules();
+            let msg = PT('导入完成：新增 ','Imported: ')+res.added+PT(' 条、更新 ',' added, ')+res.updated+PT(' 条',' updated');
+            if(res.failed && res.failed.length) msg += '\n'+PT('失败 ','Failed ')+res.failed.length+PT(' 条：',' items: ') + res.failed.map(x=>x.name+'（'+x.error+'）').join(PT('；','; '));
+            setRuleLog(msg);
+          } else setRuleLog((res && res.error) || PT('规则导入失败','Import failed'));
+          return;
+        }
+        /* 旧版回退：没有批量接口时仍按单条导入 */
+        const rule = parsed;
         const res = api.sourceAddRule ? await api.sourceAddRule(rule) : null;
         if(res && res.ok){ sourceRules = res.rules || []; refreshSourceRules(); setRuleLog('规则导入成功：'+rule.name); }
         else setRuleLog((res && res.error) || '规则导入失败');
@@ -546,6 +562,17 @@
     /* 📑 V4.3.29：显式传页码，别把 click 事件当 page 传进去（以前靠 Number(event)=NaN 兜成第 1 页，太脆） */
     $('sourceSearchBtn').addEventListener('click', ()=>searchSourcePanel(1));
     $('sourceSearchInput').addEventListener('keydown', e=>{ if(e.key==='Enter') searchSourcePanel(1); });
+    /* 🆕 V4.3.92 聚合搜索入口：一次搜遍所有插件/规则，逐站进度实时显示。
+       与「搜索」按钮的分工在 searchAllPanel 上方注释里写了，日志也会如实区分。 */
+    const allBtn = $('sourceSearchAllBtn'); if(allBtn) allBtn.addEventListener('click', searchAllPanel);
+    if(api && api.onSourceSearchProgress) api.onSourceSearchProgress(p=>{
+      if(!srcAll.busy || !p) return;
+      srcAll.done = p.done || 0;
+      srcAll.total = p.total || 0;
+      const secs = Math.round((Date.now()-srcAll.startedAt)/1000);
+      setSearchLog(PT('正在搜索「','Searching "')+srcAll.q+PT('」（','" (')+srcAll.done+'/'+srcAll.total+PT(' 个站，已用 ',' sources, ')+secs+'s）'
+        + (p.name ? ('\n'+PT('刚完成：','Just finished: ')+p.name+'（'+(p.ok ? (PT('拿到 ','got ')+p.got+PT(' 条',' items')) : PT('失败','failed'))+'）') : ''));
+    });
     const npb = $('sourceNextPageBtn');
     if(npb) npb.addEventListener('click', ()=>searchSourcePanel(srcSearch.page + 1));
     const scb = $('sourceSearchCancelBtn');
@@ -590,6 +617,19 @@
       /* 结构缺失必须出声：否则手动配置（规则/搜索/逐章抓取）永远摸不到，且没有任何提示 */
       reportPanelError('advToggle missing — 高级配置无法展开');
     }
+    /* 🧩 V4.3.92 插件管理入口（高级区）：打开目录 / 重新加载 / 显示已装数量。
+       面板只读，不写插件目录、不联网拉插件。 */
+    const pluginOpenBtn = $('pluginOpenDirBtn');
+    if(pluginOpenBtn) pluginOpenBtn.addEventListener('click', async ()=>{
+      if(!api || !api.pluginOpenDir){ setPluginLog(PT('当前版本不支持插件目录','This build cannot open the plugin folder'), true); return; }
+      let r = null;
+      try{ r = await api.pluginOpenDir(); }catch(e){ r = { ok:false, error:String(e&&e.message||e) }; }
+      if(r && r.ok) setPluginLog(PT('已打开插件目录：','Opened plugin folder: ')+r.dir);
+      else setPluginLog(PT('打开失败：','Failed to open: ')+((r&&r.error)||PT('未知错误','unknown error')), true);
+    });
+    const pluginReloadBtn = $('pluginReloadBtn');
+    if(pluginReloadBtn) pluginReloadBtn.addEventListener('click', ()=>loadPluginsPanel(true));
+    loadPluginsPanel(false);
     // 🆕 V4.3.24：试抓 / 从书库填搜索URL / 候选值（历史值）初始化
     const tBtn = $('sourceTestBtn'); if(tBtn) tBtn.addEventListener('click', testRulePanel);
     const libBtn = $('sourceFromLibBtn'); if(libBtn) libBtn.addEventListener('click', fillSearchUrlFromLib);
@@ -729,14 +769,140 @@
     }
   }
 
+  /* 🧩 V4.3.92 插件状态：只读展示 + 打开目录。
+     🟥 这里刻意**不提供**「在线安装 / 一键导入规则合集」——
+     应用不下载、不托管任何规则，插件由使用者自己放进目录，这是合规边界。 */
+  function setPluginLog(msg, warn){
+    const el = $('pluginLog');
+    if(el){ el.textContent = msg || ''; el.classList.toggle('warn', !!warn); }
+  }
+
+  async function loadPluginsPanel(verbose){
+    if(!api || !api.pluginList){
+      if(verbose) setPluginLog(PT('当前版本不支持插件','This build does not support plugins'), true);
+      return;
+    }
+    let r = null;
+    try{ r = await api.pluginList(); }catch(e){ r = { ok:false, error:String(e&&e.message||e) }; }
+    if(!r || !r.ok){ setPluginLog(PT('读取插件目录失败：','Failed to read the plugin folder: ')+((r&&r.error)||''), true); return; }
+    const plugins = r.plugins || [];
+    const errors = r.errors || [];
+    const count = $('pluginCount');
+    if(count) count.textContent = plugins.length
+      ? (plugins.length+PT(' 个 / ',' / ')+(r.ruleCount||0)+PT(' 条规则',' rules'))
+      : PT('未安装','none');
+    if(!verbose) return;
+    let msg = PT('插件目录：','Plugin folder: ')+r.dir;
+    if(plugins.length) msg += '\n'+PT('已装：','Installed: ')+plugins.map(p=>p.name+'（'+p.file+'，'+p.count+PT(' 条）',' rules)')).join(PT('；','; '));
+    if(errors.length) msg += '\n⚠️ '+PT('有问题的文件：','Problem files: ')+errors.map(e=>e.file+'（'+e.error+'）').join(PT('；','; '));
+    if(!plugins.length && !errors.length) msg += '\n'+PT('目录是空的。把 JSON 规则文件放进去，再点「重新加载」。','The folder is empty. Drop JSON rule files in, then press Reload.');
+    setPluginLog(msg, errors.length > 0);
+  }
+
+  /* 🆕 V4.3.92 聚合搜索：一次搜遍所有带「搜索URL」的书源。
+     与上面 searchSourcePanel 的分工：
+       · 这个 = 「我要找这本书，看哪个站有」→ 并发搜全部、不翻页、结果标注来源；
+       · 那个 = 「我已经选定这个站」→ 单规则搜索，支持翻页与跨页去重。
+     🟥 不能复用 srcBusy()：它会启动基于 srcSearch.q 的日志定时器（聚合时那个值是空的），
+     会和这里的进度提示互相覆盖，表现为日志每 0.8s 被刷成「正在搜索「」…第 0 页」。 */
+  const srcAll = { busy:false, q:'', results:[], errors:[], stats:null, timer:null, startedAt:0, done:0, total:0 };
+
+  function srcAllBusy(on){
+    srcAll.busy = !!on;
+    const allBtn = $('sourceSearchAllBtn'), searchBtn = $('sourceSearchBtn'), bar = $('sourceSearchProgressBar');
+    if(allBtn) allBtn.disabled = !!on;
+    if(searchBtn) searchBtn.disabled = !!on;
+    if(bar) bar.style.display = on ? '' : 'none';
+    if(srcSearch.hasPage) srcSyncNextBtn();
+  }
+
+  function srcUpdateAllCount(){
+    const el = $('sourceSearchCount');
+    if(!el) return;
+    const st = srcAll.stats;
+    el.textContent = st ? (PT('共 ','')+srcAll.results.length+PT(' 条 / ',' items / ')+st.ok+PT(' 个书源',' sources')) : '';
+  }
+
+  async function searchAllPanel(){
+    if(srcAll.busy) return;
+    const q = (($('sourceSearchInput') && $('sourceSearchInput').value) || '').trim();
+    if(!q){ setSearchLog(PT('请输入搜索关键词','Enter a keyword first')); return; }
+    if(!api || !api.sourceSearchAll){ setSearchLog(PT('当前版本不支持聚合搜索','This build does not support aggregated search')); return; }
+
+    if(srcAll.timer){ clearInterval(srcAll.timer); srcAll.timer = null; }
+    srcAll.q = q; srcAll.results = []; srcAll.errors = []; srcAll.stats = null;
+    srcAll.done = 0; srcAll.total = 0; srcAll.startedAt = Date.now();
+    srcAllBusy(true);
+    const box = $('sourceSearchResults');
+    if(box) box.innerHTML = '<div class="empty">' + PT('正在搜索全部书源…','Searching all sources…') + '</div>';
+    const tick = ()=>{
+      const secs = Math.round((Date.now()-srcAll.startedAt)/1000);
+      const prog = srcAll.total ? ('（'+srcAll.done+'/'+srcAll.total+PT(' 个站',' sources')+'）') : '';
+      setSearchLog(PT('正在搜索「','Searching "')+srcAll.q+PT('」','"')+prog+PT('，已用 ',' — ')+secs+'s');
+    };
+    tick();
+    srcAll.timer = setInterval(tick, 800);
+
+    let r = null;
+    try{ r = await api.sourceSearchAll({ query:q }); }
+    catch(e){ r = { ok:false, error:String(e&&e.message||e) }; }
+
+    if(srcAll.timer){ clearInterval(srcAll.timer); srcAll.timer = null; }
+    srcAllBusy(false);
+
+    if(!r || !r.ok){
+      if(box) box.innerHTML = '<div class="empty">'+escapeHtml((r&&r.error)||PT('搜索失败','Search failed'))+'</div>';
+      setSearchLog(srcAdvise((r&&r.error)||'未知错误'));
+      return;
+    }
+    srcAll.results = r.results || [];
+    srcAll.errors = r.errors || [];
+    srcAll.stats = r.stats || null;
+    renderSearchResults(srcAll.results);
+    srcUpdateAllCount();
+    /* 如实汇报：成功几个站、失败几个站、共多少条、去掉多少重复。
+       失败站点的原因**必须露出来** —— 否则用户会以为「这个站就是没这本书」。 */
+    const st = srcAll.stats || {};
+    let msg = PT('搜到 ','Found ')+srcAll.results.length+PT(' 条，来自 ',' items from ')+(st.ok||0)+PT(' 个书源',' sources');
+    if(st.dupes) msg += PT('（跨站去掉重复 ',' (duplicates removed: ')+st.dupes+PT(' 条）',')');
+    if(st.failed) msg += PT('；','; ')+st.failed+PT(' 个书源失败',' sources failed');
+    setSearchLog(msg + (srcAll.errors.length ? ('\n👉 '+PT('失败：','Failed: ') + srcAll.errors.slice(0,5).map(e=>e.name+'（'+e.error+'）').join(PT('；','; ')) + (srcAll.errors.length>5?' …':'')) : ''));
+    /* 聚合命中过的站点同样进书库（与单规则搜索一致），下次可以直接从书库再搜 */
+    if(srcAll.results.length){
+      const byName = new Map();
+      srcAll.results.forEach(rs=>{ if(rs.rule && !byName.has(rs.rule.name)) byName.set(rs.rule.name, rs.rule); });
+      byName.forEach((rule)=> libRecordSearch(rule, srcAll.results.filter(rs=>rs.rule===rule)));
+    }
+  }
+
   function renderSearchResults(results){
     const box=$('sourceSearchResults'); box.innerHTML='';
     if(!results.length){ box.innerHTML='<div class="empty">无结果</div>'; return; }
     results.forEach(rs=>{
       const d=document.createElement('div'); d.className='item';
-      const t=document.createElement('div'); t.className='t'; t.textContent=rs.title||PT('未命名', 'Untitled');
+      const row=document.createElement('div'); row.className='t-row';
+      const t=document.createElement('div'); t.className='t';
+      /* 🆕 V4.3.92：聚合结果标注来源站点 —— 用户才知道这条来自哪个书源 */
+      t.textContent=(rs.source ? '〔'+rs.source+'〕 ' : '')+(rs.title||PT('未命名', 'Untitled'));
+      row.appendChild(t);
+      /* 🆕 V4.3.92（用户：“搜到书 → 一键加入书架 → 回书架直接读”）：
+         只存不打开，**不打断当前正在读的书**。单规则搜索的结果也带 rule，所以两种搜索都能用。 */
+      if(rs.rule && rs.url){
+        const add=document.createElement('button'); add.className='add-shelf'; add.type='button';
+        add.textContent=PT('＋书架','+ Shelf');
+        add.title=PT('存进书架，不切换当前阅读','Save to shelf without switching the current book');
+        add.addEventListener('click', (ev)=>{
+          ev.stopPropagation();
+          if(add.disabled) return;
+          add.disabled=true; add.textContent=PT('加入中…','Adding…');
+          send('add-to-shelf', { url:rs.url, rule:rs.rule, title:rs.title||'' });
+          /* 兜底恢复：结果成败由主窗回推的 shelfAdd 事件写进日志，这里只保证按钮不会永久卡住 */
+          setTimeout(()=>{ add.disabled=false; add.textContent=PT('＋书架','+ Shelf'); }, 15000);
+        });
+        row.appendChild(add);
+      }
       const s=document.createElement('div'); s.className='s'; s.textContent=(rs.author?(PT('作者：', 'Author: ')+rs.author+' · '):'')+(rs.url||'');
-      d.appendChild(t); d.appendChild(s);
+      d.appendChild(row); d.appendChild(s);
       d.addEventListener('click', ()=>openSearchResult(rs));
       box.appendChild(d);
     });
@@ -746,7 +912,9 @@
     /* 🟥 V4.3.44（R3-2）：令牌在**发起时**取（解析要等网络，几十毫秒到几秒不等），
        返回后复检：期间用户又点了别的结果，本次作废，绝不覆盖新结果。 */
     const token = ++sourceOpenToken;
-    const rule = selectedRule();
+    /* 🆕 V4.3.92：聚合搜索的结果自带 rule（每条来自不同书源），优先用它 ——
+       否则会拿「上面下拉里选中的那条规则」去解析别的站的页面，选择器对不上，必然失败。 */
+    const rule = rs.rule || selectedRule();
     if(!rule){ setFetchLog('缺少规则，请先在规则区填写并保存'); return; }
     $('sourceBookUrl').value = rs.url || '';
     setFetchLog('正在解析该书章节…');
@@ -1025,7 +1193,7 @@
     if(type==='toolbar') updateToolbar(p);
     else if(type==='settings') updateSettings(p);
     else if(type==='toc'){ if(p.chapters !== undefined) renderTOC(p.chapters, p.current); else if(p.current !== undefined) renderTOC(currentChapters, p.current); }
-    else if(type==='search'){ renderSearch(p); if(p.sourceEvent==='loaded') libLog('已载入《' + (p.title||'') + '》：' + (p.chapterCount||0) + ' 章，可在阅读器里看'); else if(p.sourceEvent==='loadAborted') libLog(PT('已作废这次载入：抓取期间阅读器里清空过内容或换过书，为免把过期的那本装回来，本次未载入（可重新点一次）','Load cancelled: the reader was cleared or another book was opened while fetching, so this outdated book was not installed (click again to retry)'), true); }
+    else if(type==='search'){ renderSearch(p); if(p.sourceEvent==='loaded') libLog('已载入《' + (p.title||'') + '》：' + (p.chapterCount||0) + ' 章，可在阅读器里看'); else if(p.sourceEvent==='loadAborted') libLog(PT('已作废这次载入：抓取期间阅读器里清空过内容或换过书，为免把过期的那本装回来，本次未载入（可重新点一次）','Load cancelled: the reader was cleared or another book was opened while fetching, so this outdated book was not installed (click again to retry)'), true); else if(p.sourceEvent==='shelfAdd') libLog(p.ok ? (PT('已加入书架：《','Added to shelf: ')+(p.title||'')+PT('》，可在「我的书架」里打开',' — open it from My Shelf')) : (PT('加入书架失败：','Failed to add: ')+(p.error||PT('未知错误','unknown error'))), !p.ok); }
     // 📑 V4.3.29 书签列表：bookmarks 到位就重画（首帧靠主窗 onPanelReady 补发）
     else if(type==='bookmarks'){ if(p.bookmarks !== undefined) renderBookmarkList(p); }
     /* 🖍 V4.3.71 批注列表：annotations 到位就重画（首帧靠主窗 onPanelReady 补发） */
@@ -1051,6 +1219,13 @@
       setSourceProgress(0, 0);
       setSourceProgressText(PT('已作废这次载入','Load cancelled'));
       setFetchLog(PT('抓取期间阅读器里清空过内容或换过书，为免把过期的那本装回来，本次未载入（可重新点一次「抓取正文并载入」）','The reader was cleared or another book was opened while fetching, so this outdated book was not installed (click again to retry)'), true);
+    }
+    /* 🆕 V4.3.92：「＋书架」的结果回执。成功要说清"去哪看"，失败要把原因露出来 ——
+       不能点了没反应（这是本项目最常被用户报的毛病）。 */
+    else if(type==='source' && p && p.sourceEvent==='shelfAdd'){
+      setSearchLog(p.ok
+        ? (PT('已加入书架：《','Added to shelf: ')+(p.title||'')+PT('》','')+((p.chapterCount||0)?('（'+p.chapterCount+PT(' 章）',' ch)')):'')+PT('，切到「我的书架」即可打开',' — switch to My Shelf to open it'))
+        : (PT('加入书架失败：','Failed to add to shelf: ')+(p.error||PT('未知错误','unknown error'))), !p.ok);
     }
   }
 
@@ -1093,6 +1268,23 @@
      书架 / 搜索 / 书源 三个视图共用**同一个面板窗**，顶部用 tab 切。
      🛥 只切 `.view.on`，不搬 DOM 也不删视图 —— 所有控件与已有绑定原封不动；
      切过去时要通知主窗补数据（否则搜索 tab 会是空的）。 */
+  /* 🟥 V4.3.92 修复（用户：“书架里面的书源里面的高级按钮打不开”）：
+     问题不在「高级」按钮本身，而在**视图合并后的初始化缺口**。
+     V4.3.86 把 书架/搜索/书源 合成一个面板窗，但 initSource/initShelf 仍然只在
+     **面板初始 type** 命中时才执行（见 50 分片末尾那段 type 分派）。
+     于是：从「我的书架」进面板（type=shelf）→ 再点「书源」tab，
+     apply() 只切了 .view.on，书源页的控件**一个事件都没绑** ——
+     高级折叠、保存规则、自动抓取、试抓全是死的，且没有任何报错。
+     修法：切到哪个 tab 就确保它初始化过一次。用标志位保证幂等 ——
+     重复 addEventListener 会让 toggle 类按钮「点一次展开又立刻收起」，表现为点了没反应。 */
+  const viewInited = Object.create(null);
+  function ensureViewInited(name){
+    if(!name || viewInited[name]) return;
+    viewInited[name] = true;
+    if(name === 'source') initSource();
+    else if(name === 'shelf') initShelf();
+    else if(name === 'search') initSearchView();
+  }
   (function setupViewTabs(){
     const bars = document.querySelectorAll('.vtab-bar');
     if(!bars.length) return;
@@ -1113,6 +1305,7 @@
       document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
       const v = $('view-'+name); if(v) v.classList.add('on');
       document.querySelectorAll('.vtab').forEach(b=>b.classList.toggle('on', b.getAttribute('data-vtab')===name));
+      ensureViewInited(name);           // 🟥 V4.3.92：先把该视图的事件绑上，再通知主窗补数据
       send('viewTab', name);            // 让主窗把该视图的数据补上
     }
     document.querySelectorAll('.vtab').forEach(function(b){

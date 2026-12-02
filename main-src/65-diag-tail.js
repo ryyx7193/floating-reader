@@ -252,6 +252,38 @@ ipcMain.handle('source:search', (e, payload) => {
   // 📑 V4.3.29：透传 page —— 模板里有 {page} 才翻得动页
   return searchSource(payload.query, payload.rule, payload.page);
 });
+/* 🆕 V4.3.92 聚合搜索：并发搜所有书源，逐站进度回传。
+   🟥 进度走独立频道 source:search-progress，**不复用**正文抓取的 source:progress ——
+   后者载荷是 {done,total,title}、语义是「抓正文第几章」，混用会让面板进度条错位。
+   面板可能在搜索途中被关掉，send 前必须判 isDestroyed，否则主进程抛「Object has been destroyed」。 */
+ipcMain.handle('source:search-all', (e, payload) => {
+  if (!payload || !payload.query) return { ok: false, error: TT('缺少参数','Missing parameter') };
+  /* 🧩 V4.3.92：默认搜「用户规则 + 插件规则」。插件规则**不进** source:list-rules 的下拉，
+     因为那个下拉的「删除」只操作 sources.json —— 插件规则放进去会出现「说删了其实没删」的假动作。 */
+  const rules = (Array.isArray(payload.rules) && payload.rules.length) ? payload.rules : loadAllRules();
+  return searchAllSources(payload.query, rules, {
+    concurrency: payload.concurrency,
+    timeout: payload.timeout,
+    onProgress: (p) => { try { if (!e.sender.isDestroyed()) e.sender.send('source:search-progress', p); } catch (err) {} },
+  });
+});
+/* 🧩 V4.3.92 插件管理：只读扫描 + 打开目录。
+   应用**不写**插件目录、不联网拉插件 —— 插件由用户自己放进来，这是合规边界。 */
+ipcMain.handle('plugin:list', () => {
+  const p = loadPlugins();
+  return { ok: true, dir: p.dir, plugins: p.plugins, errors: p.errors, ruleCount: p.rules.length };
+});
+ipcMain.handle('plugin:open-dir', async () => {
+  const dir = pluginsDir();
+  try {
+    const err = await shell.openPath(dir);
+    return err ? { ok: false, error: err } : { ok: true, dir };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || String(e) };
+  }
+});
+/* 🆕 V4.3.92 批量导入规则包（数组）。单条也走这条，面板不必分两套逻辑。 */
+ipcMain.handle('source:import-rules', (e, payload) => importSourceRules(payload));
 
 // 面板 IPC
 /* 🟥 V4.3.97（代码审查 S-3）：这几条原来完全不校验入参 —— 任意字符串都会进 openPanel，
