@@ -200,6 +200,9 @@
       "打开插件目录": "Open plugin folder",
       "重新加载": "Reload",
       /* 🆕 V4.3.92 聚合搜索：一次搜遍所有书源 */
+      "搜全网": "Search all sources",
+      "过滤书架": "Filter shelf",
+      "输入过滤书架；点「搜全网」搜全部插件书源": "Type to filter the shelf; click \"Search all sources\" to search every plugin source",
       "搜全部书源": "Search all sources",
       /* 🛥 V4.6.0 三合一：统一搜索框 / 抽屉 / 书架下方结果区 */
       "输入过滤书架，回车搜书源": "Type to filter the shelf; Enter to search all sources",

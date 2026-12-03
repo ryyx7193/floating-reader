@@ -1787,6 +1787,7 @@
     srcAll.q = q; srcAll.results = []; srcAll.errors = []; srcAll.stats = null;
     srcAll.done = 0; srcAll.total = 0; srcAll.startedAt = Date.now();
     srcAllBusy(true);
+    const saBtn = $('searchAllBtn'); if(saBtn) saBtn.disabled = true;
     const box = $('sourceSearchResults');
     if(box) box.innerHTML = '<div class="empty">' + PT('正在搜索全部书源…','Searching all sources…') + '</div>';
     const tick = ()=>{
@@ -1803,6 +1804,7 @@
 
     if(srcAll.timer){ clearInterval(srcAll.timer); srcAll.timer = null; }
     srcAllBusy(false);
+    if(saBtn) saBtn.disabled = false;
 
     if(!r || !r.ok){
       if(box) box.innerHTML = '<div class="empty">'+escapeHtml((r&&r.error)||PT('搜索失败','Search failed'))+'</div>';
@@ -2133,6 +2135,12 @@
         }
       });
     }
+    /* 🛥 V4.6.1：显眼的「搜全网」按钮 —— 与回车同一条路径，不再藏在抽屉里。 */
+    const searchAllBtn = $('searchAllBtn');
+    if(searchAllBtn) searchAllBtn.addEventListener('click', ()=>{
+      const ur = $('unifiedResults'); if(ur) ur.hidden = false;
+      searchAllPanel();
+    });
     const drawerBtn = $('sourceDrawerBtn');
     if(drawerBtn) drawerBtn.addEventListener('click', ()=>toggleSourceDrawer());
     const drawerClose = $('sourceDrawerClose');

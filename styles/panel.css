@@ -496,10 +496,23 @@
   /* 🛥 V4.6.0 三合一：顶部统一搜索框 + 书架下方结果区 + 面板内书源抽屉
      🟥 hidden 必须 !important：.view/.drawer 都带 display:flex，普通 [hidden] 会被盖掉。 */
   #view-shelf { position:relative; }
-  #view-shelf .head-search { flex:1 1 auto; min-width:0; height:28px; margin:0 8px; padding:0 8px;
+  /* 🛥 V4.6.1：头部改两行 —— 第一行标题/书源/关闭，第二行搜索框+搜全网。
+     🟥 DOM 顺序不能改（V444 门禁锚定 searchInput 后 600 字符内的关闭按钮），
+     视觉顺序全靠 order；窄面板下「书架」曾被挤成竖排两行，标题必须 nowrap。 */
+  #view-shelf .head { flex-wrap:wrap; justify-content:flex-start; gap:8px; row-gap:6px; }
+  #view-shelf .head .head-main { flex:0 0 auto; white-space:nowrap; order:1; }
+  #view-shelf .head #sourceDrawerBtn { order:2; }
+  #view-shelf .head .x { order:3; margin-left:auto; }
+  #view-shelf .head-search { flex:1 1 auto; min-width:calc(100% - 84px); height:28px; margin:0; padding:0 8px; order:4;
     border:1px solid var(--ui-border); border-radius:var(--r-sm); background:var(--surface-2);
     color:var(--color-text); font-size:var(--fs-sm); outline:none; }
   #view-shelf .head-search:focus { border-color:var(--color-primary); }
+  #view-shelf .search-all-btn { order:5; flex:0 0 auto; height:28px; padding:0 11px;
+    border:1px solid var(--color-primary); border-radius:var(--r-sm);
+    background:var(--color-primary); color:#fff; font-size:var(--fs-sm); font-weight:600;
+    cursor:pointer; white-space:nowrap; }
+  #view-shelf .search-all-btn:hover { filter:brightness(1.08); }
+  #view-shelf .search-all-btn:disabled { opacity:0.6; cursor:default; }
   #view-shelf .drawer-btn { flex:0 0 auto; height:26px; padding:0 10px; border:1px solid var(--ui-border);
     border-radius:var(--r-sm); background:transparent; color:var(--color-muted); cursor:pointer;
     font-size:var(--fs-sm); }
@@ -517,3 +530,5 @@
   .unified-results .res-head { display:flex; align-items:center; gap:8px; margin-bottom:6px;
     font-size:var(--fs-sm); color:var(--color-muted); }
   .unified-results .res-head .src-count { margin-left:auto; }
+  /* 失败原因可能是一长串 DNS 报错，限高滚动，别把结果区顶没 */
+  .unified-results .area-log { max-height:42px; overflow-y:auto; }
