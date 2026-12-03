@@ -4386,7 +4386,7 @@ if(rebind){
                        列表改名为「书签列表」并升级为独立面板）。删掉的是对 V4.0 遗留 #bookmarkList 浮层的操作。 */
                     else if(action==='toc'){ openPanel('toc'); syncTOCPanel(); }
                     else if(action==='search'){ openPanel('search'); }
-                    else if(action==='source'){ openPanel('source'); }
+                    else if(action==='source' || action==='plugin'){ openPanel('source'); }
                     else if(action==='shelf'){ refreshShelfPanel(); openPanel('shelf'); }
                     else if(action==='settings'){ openPanel('settings'); syncSettingsPanel(); }
                     else if(action==='textColor'){ applyTextColor(v); if(state.autoContrast){ state.autoContrast=false; Storage.set(S.AUTO_CONTRAST,false); } }

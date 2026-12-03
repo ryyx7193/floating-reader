@@ -300,6 +300,8 @@
     const v = $('view-shelf'); if(v) v.classList.add('on');
     ensureViewInited('shelf');
     if(type==='source') toggleSourceDrawer(true);
+    /* 🟥 V4.6.2：这里**不**自动展开「高级」区 —— V4.3.85 起「高级默认收起」是主人定的契约，
+       V485UI 门禁 K2/K2b 钉死它。插件按钮只负责打开抽屉，高级区由主人自己点开。 */
     if(type==='search') setTimeout(()=>{ const u=$('searchInput'); if(u) u.focus(); }, 60);
   }
   // 📑 V4.3.29 书签列表
